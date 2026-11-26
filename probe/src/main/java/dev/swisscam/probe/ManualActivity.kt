@@ -8,6 +8,7 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureFailure
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
@@ -242,17 +243,24 @@ class ManualActivity : AppCompatActivity() {
         if (target == null) return log("no reader for format $format")
         try {
             val req = d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
+            // Still capture targets ONLY the reader. Do NOT add the preview surface
+            // (preview already runs its own repeating request) and do NOT force ZSL:
+            // with manual AE=OFF (CONTROL_MODE_OFF) on this device (camera.disable_zsl_mode=1)
+            // the forced-ZSL still request never delivers the frame.
             req.addTarget(target.surface)
-            req.addTarget(preview.holder.surface)
             if (manualMode) applyManual(req)
-            // report zsl flag
-            req.set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
             s.capture(req.build(), object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureStarted(session: CameraCaptureSession, request: CaptureRequest, timestamp: Long, frameNumber: Long) {
+                    log("capture started format=$format frame=$frameNumber")
+                }
                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                     zslUsed = result.get(CaptureResult.CONTROL_ENABLE_ZSL)
+                    log("capture completed format=$format zsl=$zslUsed")
+                }
+                override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
+                    log("capture FAILED format=$format reason=${failure.reason} frame=${failure.frameNumber}")
                 }
             }, handler)
-            log("capture sent format=$format zsl=requested")
         } catch (t: Throwable) {
             log("capture error: ${t.message}")
         }
@@ -268,13 +276,15 @@ class ManualActivity : AppCompatActivity() {
             for (i in 1..n) {
                 val req = d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
                 req.addTarget(reader.surface)
-                req.addTarget(preview.holder.surface)
                 if (manualMode) applyManual(req)
                 s.capture(req.build(), object : CameraCaptureSession.CaptureCallback() {
                     override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                         val c = savedCount.incrementAndGet()
                         if (c == n || c % 5 == 0) log("burst $c/$n ${System.currentTimeMillis() - t0}ms")
                         if (c == n) log("burst done: $n/$n in ${System.currentTimeMillis() - t0}ms")
+                    }
+                    override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
+                        log("burst frame FAILED reason=${failure.reason}")
                     }
                 }, handler)
             }
