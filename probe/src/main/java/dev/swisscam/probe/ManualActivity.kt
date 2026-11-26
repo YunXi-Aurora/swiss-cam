@@ -169,9 +169,9 @@ class ManualActivity : AppCompatActivity() {
         val rawSize = pickSize(ImageFormat.RAW_SENSOR, null)
         log("sizes: jpeg=${jpegSize.width}x${jpegSize.height} raw=${rawSize.width}x${rawSize.height}")
 
-        imageReader = ImageReader.newInstance(jpegSize.width, jpegSize.height, ImageFormat.JPEG, 4).also { r ->
+        imageReader = ImageReader.newInstance(jpegSize.width, jpegSize.height, ImageFormat.JPEG, 2).also { r ->
             r.setOnImageAvailableListener({ reader ->
-                val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                val img = reader.acquireNextImage() ?: return@setOnImageAvailableListener
                 val buf = img.planes[0].buffer
                 val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
                 img.close()
@@ -181,9 +181,9 @@ class ManualActivity : AppCompatActivity() {
             }, handler)
         }
         try {
-            rawReader = ImageReader.newInstance(rawSize.width, rawSize.height, ImageFormat.RAW_SENSOR, 2).also { r ->
+            rawReader = ImageReader.newInstance(rawSize.width, rawSize.height, ImageFormat.RAW_SENSOR, 1).also { r ->
                 r.setOnImageAvailableListener({ reader ->
-                    val img = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                    val img = reader.acquireNextImage() ?: return@setOnImageAvailableListener
                     val buf = img.planes[0].buffer
                     val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
                     img.close()
@@ -196,8 +196,12 @@ class ManualActivity : AppCompatActivity() {
             log("RAW reader unavailable: ${t.message}")
         }
 
+        // Repeating (preview) request must target ONLY the preview surface.
+        // Previously the JPEG/RAW ImageReaders were also added here, which made every
+        // preview frame fire onImageAvailable and write a new file continuously
+        // (the "endless saving" bug). Still captures target the readers instead
+        // (see capture() / burst()).
         map.addTarget(preview.holder.surface)
-        imageReader?.let { map.addTarget(it.surface) }
         if (manualMode) applyManual(map)
 
         val surfaces = mutableListOf(preview.holder.surface)
