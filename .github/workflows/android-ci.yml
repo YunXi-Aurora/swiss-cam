@@ -21,13 +21,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install platform and build tools
+      # Runner 预装 SDK 自带 cmdline-tools；setup-android@v3 会以非交互方式跑
+      # sdkmanager --licenses（卡在 y/N 提示）并强装已下架的 tools 包，导致 exit 1。
+      # 这里直接用预装 cmdline-tools 非交互完成许可与组件安装。
+      - name: Accept licenses and install SDK components
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
