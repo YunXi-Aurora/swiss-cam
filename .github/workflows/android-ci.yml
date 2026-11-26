@@ -1,0 +1,48 @@
+name: android-ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install platform and build tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build probe (debug)
+        run: gradle :probe:assembleDebug --no-daemon --stacktrace
+
+      - name: APK size report
+        run: |
+          echo "### Probe APK" >> "$GITHUB_STEP_SUMMARY"
+          find probe/build/outputs/apk -name "*.apk" -exec du -h {} \; >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: swisscam-probe-debug
+          path: probe/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
