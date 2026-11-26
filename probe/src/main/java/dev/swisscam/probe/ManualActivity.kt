@@ -54,7 +54,7 @@ class ManualActivity : AppCompatActivity() {
 
     private var iso = 400
     private var exposureNs = 20_000_000L // 20ms
-    private var focusDiopter = 10.0f
+    private var focusDiopter = 0.0f // 0 = infinity (previous 10.0f = macro, wrong default)
 
     private var manualMode = true
     private var zslUsed: Boolean? = null
@@ -69,7 +69,7 @@ class ManualActivity : AppCompatActivity() {
         val manualCb = CheckBox(this).apply { text = "Manual mode (AE off)"; isChecked = true }
         val isoBar = SeekBar(this).apply { max = 6400; progress = 400 }
         val expoBar = SeekBar(this).apply { max = 100; progress = 20 }
-        val focusBar = SeekBar(this).apply { max = 100; progress = 50 }
+        val focusBar = SeekBar(this).apply { max = 100; progress = 0 }
         val captureBtn = Button(this).apply { text = "Capture JPEG" }
         val rawBtn = Button(this).apply { text = "Capture RAW (DNG)" }
         val burstBtn = Button(this).apply { text = "Burst x20" }
@@ -228,7 +228,11 @@ class ManualActivity : AppCompatActivity() {
     }
 
     private fun applyManual(req: CaptureRequest.Builder) {
-        req.set(CaptureRequest.CONTROL_MODE, android.hardware.camera2.CameraMetadata.CONTROL_MODE_OFF)
+        // Enter "manual" by keeping CONTROL_MODE = AUTO and only turning AE/AF OFF.
+        // Setting CONTROL_MODE = OFF bypasses the ISP 3A pipeline and yields a BLACK
+        // preview/capture on this device (LEVEL_3). AE_OFF + SENSOR_* still gives
+        // manual exposure, AF_OFF + LENS_FOCUS_DISTANCE gives manual focus.
+        req.set(CaptureRequest.CONTROL_MODE, android.hardware.camera2.CameraMetadata.CONTROL_MODE_AUTO)
         req.set(CaptureRequest.CONTROL_AE_MODE, android.hardware.camera2.CameraMetadata.CONTROL_AE_MODE_OFF)
         req.set(CaptureRequest.CONTROL_AF_MODE, android.hardware.camera2.CameraMetadata.CONTROL_AF_MODE_OFF)
         req.set(CaptureRequest.SENSOR_SENSITIVITY, iso)
